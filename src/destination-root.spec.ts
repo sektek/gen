@@ -126,7 +126,9 @@ describe('destination-root', function () {
           generateName: () => 'free',
           options: {},
         }),
-      ).to.be.rejectedWith(/after 1 attempts/);
+      ).to.be.rejectedWith(
+        `a directory already exists at ${join(cwd, 'taken')}`,
+      );
     });
   });
 

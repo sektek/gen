@@ -132,6 +132,38 @@ describe('project-name', function () {
       ).to.be.rejectedWith(/Could not find an available/);
     });
 
+    it('names the existing directory when a single explicit name collides', async function () {
+      mkdirSync(join(cwd, 'foo-bar'));
+
+      await expect(
+        resolveGeneratedDestination({
+          cwd,
+          generateName: () => 'foo-bar',
+          maxAttempts: 1,
+        }),
+      ).to.be.rejectedWith(
+        `a directory already exists at ${join(cwd, 'foo-bar')}`,
+      );
+    });
+
+    it('names the existing GitHub repo when a single explicit name collides', async function () {
+      const githubClient = {
+        resolveToken: sinon.stub().resolves('fake-token'),
+        repoExists: sinon.stub().resolves({ exists: true, owner: 'acme' }),
+      } as unknown as GithubClient;
+
+      await expect(
+        resolveGeneratedDestination({
+          cwd,
+          createRepo: true,
+          repoOwner: 'acme',
+          githubClient,
+          generateName: () => 'foo-bar',
+          maxAttempts: 1,
+        }),
+      ).to.be.rejectedWith('the GitHub repo acme/foo-bar already exists');
+    });
+
     it('always returns an absolute path, even when cwd is given as relative', async function () {
       const relativeCwd = relative(process.cwd(), cwd);
 
