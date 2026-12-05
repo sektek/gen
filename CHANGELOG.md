@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.25.1](https://github.com/sektek/gen/compare/v0.25.0...v0.25.1) (2026-12-05)
+
+### Bug Fixes
+
+* **gen:** name the existing directory or GitHub repo when an explicit project name is already taken ([#75](https://github.com/sektek/gen/issues/75)) ([b09da3d](https://github.com/sektek/gen/commit/b09da3d879bc453bebf4e61676d6be32a451fb50))
+
 ## [0.25.0](https://github.com/sektek/gen/compare/v0.24.0...v0.25.0) (2026-11-21)
 
 ### Features
