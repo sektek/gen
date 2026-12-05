@@ -2,6 +2,8 @@ import { existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 
+import type { GithubClient } from '@sektek/generator-base';
+
 import type { ResolveGeneratedDestinationOptions } from './types/index.js';
 import { resolveGeneratorPackagePath } from './package-resolver.js';
 
@@ -48,6 +50,41 @@ function assertSafePathSegment(name: string): void {
 export const PROJECT_NAME_KEY = 'projectName';
 
 /**
+ * Describes what `name` collides with, if anything: an existing directory at
+ * `dest`, or (when a GitHub client is given) an existing GitHub repo.
+ *
+ * @param dest - The absolute destination path for `name`.
+ * @param name - The candidate project name.
+ * @param client - The GitHub client, when `createRepo` is set.
+ * @param auth - The resolved GitHub auth, when `client` is set.
+ * @param opts - The options `resolveGeneratedDestination` was called with.
+ * @returns A phrase describing the collision, or undefined when `name` is free.
+ */
+async function findCollision(
+  dest: string,
+  name: string,
+  client: GithubClient | undefined,
+  auth: { token: string } | undefined,
+  opts: ResolveGeneratedDestinationOptions,
+): Promise<string | undefined> {
+  if (existsSync(dest)) {
+    return `a directory already exists at ${dest}`;
+  }
+  if (!client || !auth) {
+    return undefined;
+  }
+  const { exists, owner } = await client.repoExists(auth, {
+    owner: opts.repoOwner,
+    name,
+  });
+  if (!exists) {
+    return undefined;
+  }
+  const repo = owner ? `${owner}/${name}` : name;
+  return `the GitHub repo ${repo} already exists`;
+}
+
+/**
  * Picks an available `adjective-noun` destination directory under `cwd`:
  * not already present on disk, and (when `createRepo` is set) not an
  * existing GitHub repo for the resolved owner. Retries with a fresh name
@@ -84,26 +121,29 @@ export async function resolveGeneratedDestination(
     ? { token: await client.resolveToken(opts.githubToken) }
     : undefined;
 
+  let lastCollision: string | undefined;
+
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const name = await generateName();
     assertSafePathSegment(name);
     const dest = resolve(opts.cwd, name);
 
-    if (existsSync(dest)) {
+    const collision = await findCollision(dest, name, client, auth, opts);
+    if (collision) {
+      lastCollision = collision;
       continue;
     }
 
-    if (client && auth) {
-      const { exists } = await client.repoExists(auth, {
-        owner: opts.repoOwner,
-        name,
-      });
-      if (exists) {
-        continue;
-      }
-    }
-
     return dest;
+  }
+
+  // A single attempt means the name was chosen explicitly, so say exactly
+  // what it collided with instead of talking about generated names.
+  if (maxAttempts === 1 && lastCollision) {
+    throw new Error(
+      `Can't use that project name: ${lastCollision}. ` +
+        'Choose a different project name.',
+    );
   }
 
   throw new Error(
